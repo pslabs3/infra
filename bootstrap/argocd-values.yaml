@@ -18,6 +18,10 @@ argo-cd:
 projects:
   platform:
     description: Shared platform components on the control cluster
+    sourceRepos:
+      - https://github.com/pslabs3/infra.git
+      - quay.io/jetstack/charts
+      - ghcr.io/akuity/kargo-charts
     destinations:
       - name: in-cluster
         namespace: "*"

@@ -17,6 +17,9 @@ source "$SCRIPT_DIR/cluster.sh"
 CONTROL_CONTEXT="k3d-control"
 ARGOCD_NAMESPACE="argocd"
 ARGOCD_TIMEOUT="10m"
+KARGO_NAMESPACE="kargo"
+KARGO_ADMIN_SECRET="kargo-admin"
+KARGO_VERSION="1.12.8"
 
 install_argocd() {
   log "adding Argo CD Helm repository"
@@ -112,6 +115,93 @@ EOF
   log "cluster '$name' registered"
 }
 
+validate_kargo_admin_secret() {
+  local secret_name secret_namespace secret_type password_hash token_signing_key
+
+  secret_name="$(kubectl --context "$CONTROL_CONTEXT" -n "$KARGO_NAMESPACE" \
+    get secret "$KARGO_ADMIN_SECRET" -o jsonpath='{.metadata.name}')" \
+    || die "could not read Secret '$KARGO_ADMIN_SECRET' in namespace '$KARGO_NAMESPACE'"
+  secret_namespace="$(kubectl --context "$CONTROL_CONTEXT" -n "$KARGO_NAMESPACE" \
+    get secret "$KARGO_ADMIN_SECRET" -o jsonpath='{.metadata.namespace}')" \
+    || die "could not read Secret '$KARGO_ADMIN_SECRET' in namespace '$KARGO_NAMESPACE'"
+  secret_type="$(kubectl --context "$CONTROL_CONTEXT" -n "$KARGO_NAMESPACE" \
+    get secret "$KARGO_ADMIN_SECRET" -o jsonpath='{.type}')" \
+    || die "could not read Secret '$KARGO_ADMIN_SECRET' in namespace '$KARGO_NAMESPACE'"
+  password_hash="$(kubectl --context "$CONTROL_CONTEXT" -n "$KARGO_NAMESPACE" \
+    get secret "$KARGO_ADMIN_SECRET" -o jsonpath='{.data.ADMIN_ACCOUNT_PASSWORD_HASH}')" \
+    || die "could not read Secret '$KARGO_ADMIN_SECRET' in namespace '$KARGO_NAMESPACE'"
+  token_signing_key="$(kubectl --context "$CONTROL_CONTEXT" -n "$KARGO_NAMESPACE" \
+    get secret "$KARGO_ADMIN_SECRET" -o jsonpath='{.data.ADMIN_ACCOUNT_TOKEN_SIGNING_KEY}')" \
+    || die "could not read Secret '$KARGO_ADMIN_SECRET' in namespace '$KARGO_NAMESPACE'"
+
+  [[ "$secret_name" == "$KARGO_ADMIN_SECRET" && "$secret_namespace" == "$KARGO_NAMESPACE" \
+    && "$secret_type" == "Opaque" ]] \
+    || die "Kargo admin Secret has an unexpected name or namespace"
+  [[ -n "$password_hash" && -n "$token_signing_key" ]] \
+    || die "Kargo admin Secret must contain ADMIN_ACCOUNT_PASSWORD_HASH and ADMIN_ACCOUNT_TOKEN_SIGNING_KEY"
+  unset password_hash token_signing_key
+}
+
+ensure_kargo_admin_secret() {
+  local existing_name password password_hash token_signing_key cli_version
+
+  kubectl --context "$CONTROL_CONTEXT" create namespace "$KARGO_NAMESPACE" \
+    --dry-run=client -o yaml | kubectl --context "$CONTROL_CONTEXT" apply -f - >/dev/null
+
+  existing_name="$(kubectl --context "$CONTROL_CONTEXT" -n "$KARGO_NAMESPACE" \
+    get secret "$KARGO_ADMIN_SECRET" --ignore-not-found -o jsonpath='{.metadata.name}')" \
+    || die "could not check for Secret '$KARGO_ADMIN_SECRET' in namespace '$KARGO_NAMESPACE'"
+
+  if [[ -n "$existing_name" ]]; then
+    validate_kargo_admin_secret
+    log "Kargo admin Secret exists; preserving its credentials"
+    return
+  fi
+
+  require kargo openssl
+  cli_version="$(kargo version)" || die "could not determine Kargo CLI version"
+  [[ "$cli_version" == *"Client Version: v$KARGO_VERSION"* ]] \
+    || die "Kargo CLI v$KARGO_VERSION is required to create the Kargo admin Secret"
+
+  password="$(openssl rand -hex 32)" || die "could not generate a Kargo admin password"
+  password_hash="$(kargo hash-password --password "$password")" \
+    || die "could not hash the Kargo admin password"
+  [[ "$password_hash" == '$pbkdf2-sha256$'* ]] \
+    || die "Kargo CLI v$KARGO_VERSION returned an unexpected password hash format"
+
+  token_signing_key="$(openssl rand -hex 32)" \
+    || die "could not generate the Kargo admin token signing key"
+  [[ "$token_signing_key" =~ ^[[:xdigit:]]{64}$ ]] \
+    || die "generated Kargo admin token signing key has an invalid format"
+
+  if ! kubectl --context "$CONTROL_CONTEXT" -n "$KARGO_NAMESPACE" create -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: $KARGO_ADMIN_SECRET
+  namespace: $KARGO_NAMESPACE
+type: Opaque
+stringData:
+  ADMIN_ACCOUNT_PASSWORD_HASH: "$password_hash"
+  ADMIN_ACCOUNT_TOKEN_SIGNING_KEY: "$token_signing_key"
+EOF
+  then
+    existing_name="$(kubectl --context "$CONTROL_CONTEXT" -n "$KARGO_NAMESPACE" \
+      get secret "$KARGO_ADMIN_SECRET" --ignore-not-found -o jsonpath='{.metadata.name}')" \
+      || die "could not verify Secret '$KARGO_ADMIN_SECRET' after creation failed"
+    [[ -n "$existing_name" ]] \
+      || die "could not create Kargo admin Secret '$KARGO_ADMIN_SECRET'"
+    validate_kargo_admin_secret
+    log "Kargo admin Secret was created concurrently; preserving its credentials"
+    return
+  fi
+
+  validate_kargo_admin_secret
+  printf '\nKargo admin password (save it securely; shown only once): %s\n\n' "$password"
+  unset password password_hash token_signing_key
+  log "created Kargo admin Secret '$KARGO_ADMIN_SECRET' in namespace '$KARGO_NAMESPACE'"
+}
+
 main() {
   require docker k3d kubectl helm
 
@@ -128,6 +218,8 @@ main() {
   for c in "${WORKLOAD_CLUSTERS[@]}"; do
     register_cluster "$c"
   done
+
+  ensure_kargo_admin_secret
 
   log "applying root application"
 

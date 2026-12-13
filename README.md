@@ -14,11 +14,11 @@ scripts/     local k3d cluster lifecycle and bootstrap
 
 ## Environments
 
-| Cluster    | Purpose             | Argo CD destination | Ingress (local k3d)         | Host pattern                       |
-|------------|---------------------|---------------------|-----------------------------|------------------------------------|
-| control    | Argo CD, Crossplane | `in-cluster`        | –                           | –                                  |
-| staging    | Workloads           | `staging`           | `:8081` http, `:8444` https | `<app>.staging.pukarsubedi.com`    |
-| production | Workloads           | `production`        | `:8082` http, `:8445` https | `<app>.pukarsubedi.com`            |
+| Cluster    | Purpose                                   | Argo CD destination | Ingress (local k3d)         | Host pattern                    |
+|------------|-------------------------------------------|---------------------|-----------------------------|---------------------------------|
+| control    | Argo CD, Crossplane, cert-manager, Kargo | `in-cluster`        | –                           | –                               |
+| staging    | Workloads                                 | `staging`           | `:8081` http, `:8444` https | `<app>.staging.pukarsubedi.com` |
+| production | Workloads                                 | `production`        | `:8082` http, `:8445` https | `<app>.pukarsubedi.com`         |
 
 Ingress hosts follow `<application>.<environment>.<domain>`, with the environment segment
 omitted in production, e.g. `chat.staging.pukarsubedi.com` and `chat.pukarsubedi.com`.
@@ -28,7 +28,8 @@ that restricts which cluster its applications can deploy to.
 
 ## Quick start
 
-Requires `docker`, `k3d`, `kubectl`, `helm`.
+Requires `docker`, `k3d`, `kubectl`, `helm`, and `openssl`. If the Kargo admin Secret does not
+exist yet, bootstrap also requires the Kargo CLI v1.12.8 on `PATH`.
 
 ```sh
 ./scripts/cluster.sh create      # control, staging, production (idempotent)
@@ -38,6 +39,12 @@ Requires `docker`, `k3d`, `kubectl`, `helm`.
 
 `bootstrap.sh` can be re-run at any time, e.g. after recreating a workload cluster, to refresh
 its credentials in Argo CD. Cluster credentials are stored only as in-cluster Secrets.
+It also creates the `kargo-admin` Secret in the control cluster before applying the root
+application. If that Secret already exists, its credentials are validated and preserved.
+When creating it for the first time, bootstrap requires the Kargo CLI at v1.12.8 and OpenSSL,
+generates a random administrator password and signing key, hashes the password with the
+matching Kargo CLI, and displays the password once.
+Store it securely; neither credential is committed to Git.
 
 ## Onboarding a new application
 
