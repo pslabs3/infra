@@ -33,7 +33,7 @@ exist yet, bootstrap also requires the Kargo CLI v1.12.8 on `PATH`.
 
 ```sh
 ./scripts/cluster.sh create      # control, staging, production (idempotent)
-./scripts/bootstrap.sh           # install Argo CD, register spokes, apply root app
+./scripts/bootstrap.sh           # install Argo CD, kargo, cert-manager register spokes, apply root app
 ./scripts/cluster.sh status
 ```
 
