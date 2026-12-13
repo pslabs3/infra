@@ -1,0 +1,9 @@
+apiVersion: v2
+name: argocd
+description: Argo CD (GitOps controller) plus the AppProjects used by this repository
+type: application
+version: 0.1.0
+dependencies:
+  - name: argo-cd
+    version: 10.20.9
+    repository: https://argoproj.github.io/argo-helm

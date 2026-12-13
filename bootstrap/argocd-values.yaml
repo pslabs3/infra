@@ -1,0 +1,33 @@
+# Values for the apps/argocd wrapper chart. Used by scripts/bootstrap.sh for the initial
+# install and by clusters/control/argocd.yaml once Argo CD manages itself.
+argo-cd:
+  fullnameOverride: argocd
+  dex:
+    enabled: false
+  notifications:
+    enabled: false
+  configs:
+    params:
+      # TLS is terminated outside Argo CD (or accessed via port-forward locally).
+      server.insecure: true
+    cm:
+      application.resourceTrackingMethod: annotation
+      timeout.reconciliation: 60s
+
+# AppProjects rendered by apps/argocd/templates/projects.yaml.
+projects:
+  platform:
+    description: Shared platform components on the control cluster
+    destinations:
+      - name: in-cluster
+        namespace: "*"
+  staging:
+    description: Workloads running on the staging cluster
+    destinations:
+      - name: staging
+        namespace: "*"
+  production:
+    description: Workloads running on the production cluster
+    destinations:
+      - name: production
+        namespace: "*"

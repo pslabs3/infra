@@ -1,0 +1,20 @@
+{{- /* Skipped on the very first `helm install` (CRD not yet present); Argo CD renders it once it manages itself. */}}
+{{- if .Capabilities.APIVersions.Has "argoproj.io/v1alpha1/AppProject" }}
+{{- range $name, $project := .Values.projects }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  description: {{ $project.description | quote }}
+  sourceRepos:
+    {{- toYaml ($project.sourceRepos | default (list "https://github.com/pslabs3/infra.git")) | nindent 4 }}
+  destinations:
+    {{- toYaml $project.destinations | nindent 4 }}
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+{{- end }}
+{{- end }}

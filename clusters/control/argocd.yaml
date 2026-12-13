@@ -1,0 +1,25 @@
+# Argo CD manages itself. Uses the "default" project because it creates the other AppProjects.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/pslabs3/infra.git
+    targetRevision: main
+    path: apps/argocd
+    helm:
+      releaseName: argocd
+      valueFiles:
+        - ../../bootstrap/argocd-values.yaml
+  destination:
+    name: in-cluster
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

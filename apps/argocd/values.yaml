@@ -1,0 +1,5 @@
+# Defaults only; real configuration lives in bootstrap/argocd-values.yaml.
+argo-cd: {}
+
+# name -> {description, destinations, sourceRepos}
+projects: {}

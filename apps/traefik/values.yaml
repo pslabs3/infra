@@ -1,0 +1,6 @@
+# Shared across environments; override per environment in values-<env>.yaml.
+# Chart defaults already provide: default IngressClass, Ingress + IngressRoute providers,
+# and a LoadBalancer Service (served by k3s ServiceLB / k3d loadbalancer).
+traefik:
+  accessLog:
+    enabled: true

@@ -1,0 +1,3 @@
+traefik:
+  deployment:
+    replicas: 1

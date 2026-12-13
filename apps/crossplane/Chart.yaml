@@ -1,0 +1,9 @@
+apiVersion: v2
+name: crossplane
+description: Crossplane with the Kubernetes and Helm providers
+type: application
+version: 0.1.0
+dependencies:
+  - name: crossplane
+    version: 2.5.0
+    repository: https://charts.crossplane.io/stable

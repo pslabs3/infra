@@ -1,0 +1,2 @@
+# Helm dependencies are fetched by `helm dependency build` / Argo CD.
+apps/*/charts/
